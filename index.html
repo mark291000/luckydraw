@@ -64,7 +64,7 @@ main{flex:1;min-height:0;display:grid;grid-template-columns:350px minmax(0,1fr);
 .prize .pl{flex:1;min-width:0}
 .prize .pl b{display:block;font-size:13.5px}
 .prize .pl i{display:block;font-style:normal;font-size:12px;color:#d9d3f5;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.prize .w{font-weight:800;color:var(--yel);font-size:12px;max-width:120px;text-align:right;line-height:1.2}
+.prize .w{font-weight:800;color:var(--yel);font-size:12px;max-width:150px;text-align:right;line-height:1.2}
 .prize.done{background:#ffffff0d}
 .prize.done .no{background:var(--grn);color:#052e16}
 .prize.cur{background:linear-gradient(90deg,#ff3d8133,#8b5cf633);border-color:var(--pink);animation:pulse 1.4s infinite}
@@ -164,8 +164,10 @@ main{flex:1;min-height:0;display:grid;grid-template-columns:350px minmax(0,1fr);
 /* ====== DANH SÁCH CỐ ĐỊNH (dùng chung cho 3 vòng) ====== */
 const NAMES='PHILIP LE, JENNY NGUYEN, ANNY LE, MARIA NGUYEN, TESSA TRAN, LUCIA NGUYEN, DAISY LUONG, KELVIN TRAN, NANCY NGUYEN, SAMSON HOANG, GLORIA LE, BARON TRUONG, MAY LE, ROXY PHAM, KEVIN NGUYEN, LUCAS NGUYEN, HARRY DANG, ZANE DO, RITA DINH, JOHNNY HUYNH, IVY TRAN, NICK TRAN, NELLY PHAM, FANNIE THIEU, LUCY LE, LIAM NGUYEN, LIAM VO, JESSIE NGUYEN, MURIEL HO, CK PHAM, KATHLYN LE, MIA HAU, KITSUNE DAO, STEVEN LE, ELLIE MAI, CODY PHAM, DAVIS NGUYEN, JERRY TRAN, DENNIS NGUYEN, PETER VU, DEXTER BUI, NGUYEN CHI HAO, LISA LUONG, ANDY TRAN, JEN TRAN, DION DUONG, SUZY NGUYEN, BENNY LUU, KENZO PHUNG, JIMMY DUONG, THIAGO PHAM, SELINA HOANG, VINCENT TRAN, TIANA NGUYEN, LUCIE TRAN, LANNY NGUYEN, MIRA TRAN, LITA VO, KELSEY NGUYEN, SNOW NGUYEN, MILAN TRAN, JOHN NGUYEN, NGUYEN VAN DANH, ANNA NGO, BONNIE NGUYEN, SEVEN HOANG, WINDY TRAN, ROY NGUYEN, TONYA TRAN, MIN NGUYEN, ASHER NGUYEN, WILLIAM TRAN, RYAN BUI, LINA PHAM, DANNY TRAN, ROSY TRAN, AMIE NGUYEN, SKY DOAN, BOHN NGUYEN, PHAM VAN TINH, TRACY LE, ALYSSA NGUYEN, CHAD DINH, LILY HUYNH, RIS TRAN, ELLY HOANG, LIORA NGUYEN, LYLA PHAN, IAN DANG, STELLA NGUYEN, IVAN LE, AREN BUI, NORAH NGUYEN, JUDE NGUYEN, NGUYEN THI BICH LIEN, LUCAS HOANG, BELLA NGUYEN, DYLAN LE, VICTOR VUONG, RAY DO, MARK DANG, EDSEL LE, HANNIE NGUYEN, SIMON PHAN, DESI NGO, DREW HUYNH, YUMY LA, NGUYEN THUY HUYNH, VÕ VĂN SƠN, NGUYEN THANH HUY, NGUYEN THANH TAN, LE HOANG LUAN, LE VAN OAI, OLIC TRAN, DANH THANH TUAN, LE VAN TRONG, LY HOANG THAO, SHAY NGUYEN, NGUYEN VAN DIEN, BUI HOANG VU, PHAM BE HIEN, VO VAN HOANG KHA, BUI THI MANH, TRAN MINH TRI, LE HOANG THANG, NGUYEN DANG KHOI, BUI VAN HUAN, PHAN VAN VU, HO NGOC ANH, PHAN HOANG ANH, NGUYEN GIA HAN, TRAN NGOC KHA, BUI KIM GAM, PHAN VAN HOANG, NGUYEN MINH THU, LE THI HOA'.split(', ').map(s=>s.trim()).filter(Boolean);
 
-/* ====== CẤU TRÚC GIẢI THƯỞNG (có thể sửa tại đây) ====== */
-const LK=sub=>['Lucky',1,'lucky',sub];
+/* ====== CẤU TRÚC GIẢI THƯỞNG (có thể sửa tại đây) ======
+   Lucky: chỉ hiển thị "Lucky x/n" (tên quà chỉ có trong file Excel)
+   Voucher: chỉ hiển thị "Voucher x/n" (mệnh giá chỉ có trong file Excel) */
+const LK=gift=>['Lucky',1,'lucky',gift];
 const ROUNDS=[
  {title:'Vòng 1',prizes:[
    LK('Giỏ quà'),LK('Giỏ quà'),
@@ -187,12 +189,19 @@ const ROUNDS=[
    ['Giải Nhất',1,'g1','Nồi chiên không dầu Lock & Lock']]}
 ];
 const ICON={lucky:'🍀',v100:'🎟️',v200:'🎟️',v500:'🎟️',g3:'🥉',g2:'🥈',g1:'🥇'};
-const KEY='ie_yep2026_lucky_draw_v4';
+const KEY='ie_yep2026_lucky_draw_v5';
 
 const SLOTS=ROUNDS.map(r=>{
  const a=[];
- r.prizes.forEach(([label,n,tier,sub])=>{for(let k=1;k<=n;k++)a.push({label:n>1?label+' '+k+'/'+n:label,base:label,tier,sub:sub||''})});
- const L=a.filter(s=>s.tier==='lucky');L.forEach((s,i)=>s.label='Lucky '+(i+1)+'/'+L.length);
+ r.prizes.forEach(([label,n,tier,sub])=>{
+  for(let k=1;k<=n;k++){
+   const real=n>1?label+' '+k+'/'+n:label;
+   const isV=tier.charAt(0)==='v';
+   a.push({label:isV?('Voucher'+(n>1?' '+k+'/'+n:'')):real,real:real,tier:tier,sub:tier==='lucky'?'':(sub||''),gift:sub||''});
+  }
+ });
+ const L=a.filter(s=>s.tier==='lucky');
+ L.forEach((s,i)=>{s.label='Lucky '+(i+1)+'/'+L.length;s.real=s.label});
  return a;
 });
 
@@ -322,37 +331,31 @@ function draw(now){
  ctx.setTransform(scale,0,0,scale,0,0);
  ctx.clearRect(0,0,W,H);
 
- // glow (nằm gọn trong canvas, không bị cắt)
  let gl=ctx.createRadialGradient(CX,CY,R*0.6,CX,CY,R*1.17);
  gl.addColorStop(0,'rgba(139,92,246,.32)');gl.addColorStop(1,'rgba(139,92,246,0)');
  ctx.fillStyle=gl;ctx.fillRect(0,0,W,H);
 
- // chute
  const cg=ctx.createLinearGradient(CX-44,0,CX+44,0);
  cg.addColorStop(0,'rgba(255,255,255,.28)');cg.addColorStop(.5,'rgba(120,200,255,.10)');cg.addColorStop(1,'rgba(255,255,255,.28)');
  ctx.fillStyle=cg;ctx.fillRect(CX-44,CY+R-10,88,TRAY_Y-(CY+R)-26);
  ctx.strokeStyle='rgba(255,255,255,.45)';ctx.lineWidth=2;ctx.strokeRect(CX-44,CY+R-10,88,TRAY_Y-(CY+R)-26);
 
- // tray
  const tg=ctx.createLinearGradient(0,TRAY_Y-30,0,TRAY_Y+50);
  tg.addColorStop(0,'#ffe27a');tg.addColorStop(1,'#f59e0b');
  rr(CX-200,TRAY_Y-28,400,66,22);ctx.fillStyle=tg;ctx.fill();ctx.lineWidth=10;ctx.strokeStyle='rgba(255,210,63,.18)';ctx.stroke();
  rr(CX-188,TRAY_Y-20,376,50,16);ctx.fillStyle='rgba(60,25,0,.55)';ctx.fill();
 
- // sphere body
  ctx.beginPath();ctx.arc(CX,CY,R,0,Math.PI*2);
  let bg=ctx.createRadialGradient(CX-R*.25,CY-R*.3,R*.1,CX,CY,R);
  bg.addColorStop(0,'rgba(170,150,255,.20)');bg.addColorStop(.7,'rgba(60,40,140,.28)');bg.addColorStop(1,'rgba(20,10,70,.55)');
  ctx.fillStyle=bg;ctx.fill();
 
- // meridians
  ctx.save();ctx.beginPath();ctx.arc(CX,CY,R-2,0,Math.PI*2);ctx.clip();
  ctx.lineWidth=2;ctx.strokeStyle='rgba(180,170,255,.16)';
  for(let k=0;k<4;k++){const rx=Math.abs(Math.cos(theta+k*Math.PI/4))*R;ctx.beginPath();ctx.ellipse(CX,CY,Math.max(1,rx),R,0,0,Math.PI*2);ctx.stroke()}
  ctx.beginPath();ctx.ellipse(CX,CY,R,R*.34,0,0,Math.PI*2);ctx.stroke();
  ctx.restore();
 
- // chips
  ctx.save();ctx.beginPath();ctx.arc(CX,CY,R-RIM+2,0,Math.PI*2);ctx.clip();
  for(const c of chips)pill(c.x,c.y,c.ang,c.w,c.h,c.col,c.t,c.fs);
  if(!chips.length&&!dropChip){
@@ -361,7 +364,6 @@ function draw(now){
  }
  ctx.restore();
 
- // glass highlights
  let hl=ctx.createRadialGradient(CX-R*.38,CY-R*.45,0,CX-R*.38,CY-R*.45,R*.85);
  hl.addColorStop(0,'rgba(255,255,255,.22)');hl.addColorStop(1,'rgba(255,255,255,0)');
  ctx.beginPath();ctx.arc(CX,CY,R-2,0,Math.PI*2);ctx.fillStyle=hl;ctx.fill();
@@ -370,13 +372,11 @@ function draw(now){
  ctx.lineWidth=5;ctx.beginPath();ctx.arc(CX,CY,R-20,Math.PI*1.43,Math.PI*1.48);ctx.stroke();
  ctx.strokeStyle='rgba(255,255,255,.25)';ctx.lineWidth=4;ctx.beginPath();ctx.arc(CX,CY,R-18,Math.PI*0.12,Math.PI*0.28);ctx.stroke();
 
- // rim
  const rg=ctx.createLinearGradient(CX-R,CY-R,CX+R,CY+R);
  rg.addColorStop(0,'#ffd23f');rg.addColorStop(.5,'#ff3d81');rg.addColorStop(1,'#22d3ee');
  ctx.lineWidth=RIM+14;ctx.strokeStyle='rgba(255,61,129,.16)';ctx.beginPath();ctx.arc(CX,CY,R-RIM/2,0,Math.PI*2);ctx.stroke();
  ctx.lineWidth=RIM;ctx.strokeStyle=rg;ctx.beginPath();ctx.arc(CX,CY,R-RIM/2,0,Math.PI*2);ctx.stroke();
 
- // bulbs
  for(let i=0;i<24;i++){
   const a=theta*0.6+i*Math.PI/12,x=CX+Math.cos(a)*(R+13),y=CY+Math.sin(a)*(R+13);
   const on=((i+Math.floor(now/(mode==='spin'?90:350)))%3)===0;
@@ -386,11 +386,9 @@ function draw(now){
   ctx.fillStyle=on?col:'rgba(255,255,255,.28)';ctx.fill();
  }
 
- // chute mouth
  ctx.fillStyle='#1b0b3d';rr(CX-48,CY+R-14,96,16,6);ctx.fill();
  ctx.strokeStyle='rgba(255,255,255,.55)';ctx.lineWidth=2;ctx.stroke();
 
- // chip rơi / trong khay
  if(dropChip){
   const c=dropChip;
   if(landed){
@@ -553,7 +551,7 @@ function colL(i){return String.fromCharCode(65+i)}
 function exportExcel(){
  const rows=[['STT','Vòng','Giải thưởng','Quà tặng','Người trúng giải']];
  let n=0,any=false;
- ROUNDS.forEach((r,i)=>SLOTS[i].forEach((s,k)=>{n++;const w=S.winners[i][k]||'';if(w)any=true;rows.push([n,r.title,s.label,s.sub,w])}));
+ ROUNDS.forEach((r,i)=>SLOTS[i].forEach((s,k)=>{n++;const w=S.winners[i][k]||'';if(w)any=true;rows.push([n,r.title,s.real,s.gift,w])}));
  if(!any){toast('Chưa có kết quả để xuất');return}
  const widths=[7,12,20,44,30];
  let sd='';
