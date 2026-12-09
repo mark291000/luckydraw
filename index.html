@@ -417,7 +417,16 @@ function loop(now){
   if(stopT>1.0){
    if(!chips.length){mode='idle';render()}
    else{
-    const i=rnd(chips.length),c=chips.splice(i,1)[0];
+    // Chon chip gan tam cua lo ra nhat tai thoi diem vong dung.
+      const exitX=CX,exitY=CY+R-RIM-6;
+      let i=0,best=Infinity;
+      for(let j=0;j<chips.length;j++){
+       const c=chips[j];
+       const dx=c.x-exitX,dy=c.y-exitY;
+       const distance=dx*dx+dy*dy;
+       if(distance<best){best=distance;i=j}
+      }
+      const c=chips.splice(i,1)[0];
     dropChip=c;landed=null;c.sc=0;
     drop={t:0,x0:c.x,y0:c.y,a0:c.ang};
     mode='drop';
