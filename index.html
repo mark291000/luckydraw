@@ -191,17 +191,18 @@ const ROUNDS=[
 const ICON={lucky:'🍀',v100:'🎟️',v200:'🎟️',v500:'🎟️',g3:'🥉',g2:'🥈',g1:'🥇'};
 const KEY='ie_yep2026_lucky_draw_v5';
 
+let luckyNumber=0;
 const SLOTS=ROUNDS.map(r=>{
  const a=[];
  r.prizes.forEach(([label,n,tier,sub])=>{
   for(let k=1;k<=n;k++){
    const real=n>1?label+' '+k+'/'+n:label;
    const isV=tier.charAt(0)==='v';
-   a.push({label:isV?('Voucher'+(n>1?' '+k+'/'+n:'')):real,real:real,tier:tier,sub:tier==='lucky'?'':(sub||''),gift:sub||''});
+   a.push({label:isV?'Voucher':real,real:real,tier:tier,sub:tier==='lucky'?'':(sub||''),gift:sub||''});
   }
  });
  const L=a.filter(s=>s.tier==='lucky');
- L.forEach((s,i)=>{s.label='Lucky '+(i+1)+'/'+L.length;s.real=s.label});
+ L.forEach(s=>{s.label='Lucky '+(++luckyNumber);s.real=s.label});
  return a;
 });
 
@@ -213,11 +214,31 @@ function rnd(n){try{const a=new Uint32Array(1);crypto.getRandomValues(a);return 
 let S=null;
 try{S=JSON.parse(localStorage.getItem(KEY)||'null')}catch(e){}
 if(!S||!Array.isArray(S.winners)||S.winners.length!==3||S.winners.some((w,i)=>!Array.isArray(w)||w.length>SLOTS[i].length))S={winners:[[],[],[]],round:0};
+// Keep historical results at their original prize indexes; empty slots remain selectable.
+S.winners=S.winners.map((w,i)=>Array.from({length:SLOTS[i].length},(_,j)=>w[j]||null));
 if(!(S.round>=0&&S.round<3))S.round=0;
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
-const curSlot=()=>SLOTS[S.round][S.winners[S.round].length]||null;
-const roundDone=r=>S.winners[r].length>=SLOTS[r].length;
-function avail(){const won=new Set();S.winners.forEach(w=>w.forEach(n=>won.add(n)));return NAMES.filter(n=>!won.has(n))}
+const prizeCount=r=>S.winners[r].filter(Boolean).length;
+const remainingPrizeIndexes=r=>SLOTS[r].map((_,i)=>i).filter(i=>!S.winners[r][i]);
+const roundDone=r=>remainingPrizeIndexes(r).length===0;
+let prizeIndex=-1,prizeDirection=1,prizeTick=0,selectedPrizeIndex=-1;
+const curSlot=()=>SLOTS[S.round][selectedPrizeIndex>=0?selectedPrizeIndex:remainingPrizeIndexes(S.round)[0]]||null;
+function highlightPrize(){
+ const els=document.querySelectorAll('#prizes .prize');
+ els.forEach((el,i)=>el.classList.toggle('cur',i===prizeIndex&&!S.winners[S.round][i]));
+ const el=els[prizeIndex];if(el&&el.scrollIntoView)el.scrollIntoView({block:'nearest'});
+}
+function movePrizeHighlight(){
+ const remaining=remainingPrizeIndexes(S.round);if(!remaining.length)return;
+ if(prizeIndex<0||!remaining.includes(prizeIndex)){prizeIndex=remaining[rnd(remaining.length)];prizeDirection=1;}
+ else{
+  let pos=remaining.indexOf(prizeIndex)+prizeDirection;
+  if(pos>=remaining.length||pos<0){prizeDirection*=-1;pos=remaining.indexOf(prizeIndex)+prizeDirection;}
+  prizeIndex=remaining[Math.max(0,Math.min(remaining.length-1,pos))];
+ }
+ highlightPrize();
+}
+function avail(){const won=new Set();S.winners.forEach(w=>w.forEach(n=>{if(n)won.add(n)}));return NAMES.filter(n=>!won.has(n))}
 
 /* ====== AUDIO ====== */
 let AC=null;
@@ -409,6 +430,7 @@ function loop(now){
  dt=real;
 
  if(mode==='spin'){
+  if(S.round!==2){prizeTick+=dt;if(prizeTick>=.11){prizeTick=0;movePrizeHighlight()}}
   spinT+=dt;tickT-=dt;
   if(tickT<=0){beep(300+Math.random()*500,.05,'square',.025);tickT=.09}
  }
@@ -417,16 +439,14 @@ function loop(now){
   if(stopT>1.0){
    if(!chips.length){mode='idle';render()}
    else{
-    // Chon chip gan tam cua lo ra nhat tai thoi diem vong dung.
-      const exitX=CX,exitY=CY+R-RIM-6;
-      let i=0,best=Infinity;
-      for(let j=0;j<chips.length;j++){
-       const c=chips[j];
-       const dx=c.x-exitX,dy=c.y-exitY;
-       const distance=dx*dx+dy*dy;
-       if(distance<best){best=distance;i=j}
-      }
-      const c=chips.splice(i,1)[0];
+    const exitX=CX,exitY=CY+R-RIM-6;
+    let i=0,best=Infinity;
+    for(let j=0;j<chips.length;j++){
+     const c=chips[j],dx=c.x-exitX,dy=c.y-exitY;
+     const distance=dx*dx+dy*dy;
+     if(distance<best){best=distance;i=j}
+    }
+    const c=chips.splice(i,1)[0];
     dropChip=c;landed=null;c.sc=0;
     drop={t:0,x0:c.x,y0:c.y,a0:c.ang};
     mode='drop';
@@ -452,8 +472,8 @@ function loop(now){
 /* ====== LOGIC ====== */
 function commitWinner(name){
  const r=S.round,slot=curSlot();
- if(!slot)return;
- S.winners[r].push(name);
+ if(!slot||selectedPrizeIndex<0||S.winners[r][selectedPrizeIndex])return;
+ S.winners[r][selectedPrizeIndex]=name;
  pending={name:name,slot:slot,round:r};
  save();render(true);
 }
@@ -470,18 +490,22 @@ function openModal(){
 function closeModal(){
  $('#modal').classList.remove('show');
  if(mode==='reveal'){mode='idle'}
- pending=null;render(true);
+ pending=null;selectedPrizeIndex=-1;prizeIndex=-1;render(true);
 }
 function startSpin(){
  if(mode!=='idle')return;
  if(!curSlot()||!chips.length){toast(curSlot()?'Không còn ai trong danh sách':'Vòng này đã quay xong');return}
  ac();dropChip=null;landed=null;drop=null;
- mode='spin';spinT=0;spinStart=performance.now();
+ mode='spin';spinT=0;spinStart=performance.now();prizeIndex=-1;selectedPrizeIndex=-1;prizeTick=0;if(S.round===2){prizeIndex=remainingPrizeIndexes(S.round)[0]??-1}else movePrizeHighlight();
  for(const c of chips){c.vy-=600+Math.random()*600;c.vx+=(Math.random()-.5)*600}
  render(true);
 }
 function stopSpin(){
  if(mode!=='spin'||performance.now()-spinStart<700)return;
+// Choose a prize uniformly among remaining slots, independent of the person selected at the exit.
+ const remaining=remainingPrizeIndexes(S.round);
+ if(!remaining.length)return;
+ selectedPrizeIndex=S.round===2?remaining[0]:remaining[rnd(remaining.length)];prizeIndex=selectedPrizeIndex;
  mode='stopping';stopT=0;render(true);
 }
 function toggle(){mode==='spin'?stopSpin():startSpin()}
@@ -489,17 +513,17 @@ function busy(){return mode!=='idle'}
 
 /* ====== UI ====== */
 function render(keepChips){
- $('#tabs').innerHTML=ROUNDS.map((r,i)=>`<button class="tab ${i===S.round?'on':''}" data-r="${i}" ${busy()&&i!==S.round?'disabled':''} type="button">${r.title}<small>${S.winners[i].length}/${SLOTS[i].length} giải${roundDone(i)?' ✓':''}</small></button>`).join('');
- const cur=S.winners[S.round].length;
+ $('#tabs').innerHTML=ROUNDS.map((r,i)=>`<button class="tab ${i===S.round?'on':''}" data-r="${i}" ${busy()&&i!==S.round?'disabled':''} type="button">${r.title}<small>${prizeCount(i)}/${SLOTS[i].length} giải${roundDone(i)?' ✓':''}</small></button>`).join('');
+ const cur=prizeCount(S.round);
  $('#prog').textContent=cur+'/'+SLOTS[S.round].length;
  $('#prizes').innerHTML=SLOTS[S.round].map((s,i)=>{
-  const w=S.winners[S.round][i],st=w?'done':(i===cur?'cur':'');
+  const w=S.winners[S.round][i],st=w?'done':(i===prizeIndex?'cur':'');
   return `<div class="prize ${st} tier-${s.tier}"><div class="no">${w?'✓':i+1}</div><div class="pl"><b>${ICON[s.tier]||''} ${esc(s.label)}</b>${s.sub?`<i title="${esc(s.sub)}">${esc(s.sub)}</i>`:''}</div><div class="w">${w?esc(w):''}</div></div>`;
  }).join('');
- const act=document.querySelector('.prize.cur');if(act&&act.scrollIntoView)act.scrollIntoView({block:'nearest'});
+ if(prizeIndex>=0)highlightPrize();
  const s=curSlot();
- $('#banner').innerHTML=s?`<div class="b1">${ROUNDS[S.round].title.toUpperCase()} · ĐANG QUAY</div><div class="b2">${ICON[s.tier]||''} ${esc(s.label)}</div><div class="b3">${s.sub?esc(s.sub):'&nbsp;'}</div>`:`<div class="b1">${ROUNDS[S.round].title.toUpperCase()}</div><div class="b2">🎊 Đã hoàn thành!</div><div class="b3">${S.round<ROUNDS.length-1?'Chọn vòng tiếp theo ở góc trên bên phải':'Chúc mừng tất cả người trúng giải!'}</div>`;
- const left=avail().length,total=S.winners.reduce((a,w)=>a+w.length,0);
+ $('#banner').innerHTML=s?`<div class="b1">${ROUNDS[S.round].title.toUpperCase()} · ĐANG QUAY</div><div class="b2">${mode==='spin'?'🎁 ĐANG CHỌN GIẢI':(ICON[s.tier]||'')+' '+esc(s.label)}</div><div class="b3">${mode==='spin'?'&nbsp;':(s.sub?esc(s.sub):'&nbsp;')}</div>`:`<div class="b1">${ROUNDS[S.round].title.toUpperCase()}</div><div class="b2">🎊 Đã hoàn thành!</div><div class="b3">${S.round<ROUNDS.length-1?'Chọn vòng tiếp theo ở góc trên bên phải':'Chúc mừng tất cả người trúng giải!'}</div>`;
+ const left=avail().length,total=S.winners.reduce((a,w)=>a+w.filter(Boolean).length,0);
  $('#remain').innerHTML='👥 Còn <b>'+left+'</b>/'+NAMES.length+' người trong vòng quay';
  $('#left').textContent='Đã trao '+total+' giải';
  $('#reset').disabled=busy();
@@ -514,13 +538,13 @@ function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('show');cl
 $('#tabs').addEventListener('click',e=>{
  const b=e.target.closest('.tab');if(!b||busy())return;
  const r=+b.dataset.r;if(r===S.round)return;
- S.round=r;dropChip=null;landed=null;save();render();
+ S.round=r;dropChip=null;landed=null;prizeIndex=-1;selectedPrizeIndex=-1;save();render();
 });
 $('#go').addEventListener('click',toggle);
 $('#reset').addEventListener('click',()=>{
  if(busy())return;
  if(!confirm('Xóa toàn bộ kết quả đã quay và bắt đầu lại từ đầu?'))return;
- S={winners:[[],[],[]],round:0};dropChip=null;landed=null;save();render();
+ S={winners:SLOTS.map(a=>Array(a.length).fill(null)),round:0};dropChip=null;landed=null;prizeIndex=-1;selectedPrizeIndex=-1;save();render();
 });
 $('#mOk').addEventListener('click',closeModal);
 document.addEventListener('keydown',e=>{
