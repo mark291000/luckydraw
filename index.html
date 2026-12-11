@@ -67,6 +67,11 @@ main{flex:1;min-height:0;display:grid;grid-template-columns:350px minmax(0,1fr);
 .prize .w{font-weight:800;color:var(--yel);font-size:12px;max-width:150px;text-align:right;line-height:1.2}
 .prize.done{background:#ffffff0d}
 .prize.done .no{background:var(--grn);color:#052e16}
+  .prize .w{min-width:0;overflow-wrap:anywhere}
+  .remove-win{flex:none;border:1px solid #fb7185aa;border-radius:50%;width:25px;height:25px;background:#7f1d1d;color:#fff;cursor:pointer;font-size:17px;line-height:1;opacity:0;transition:opacity .15s,transform .15s}
+  .prize.done:hover .remove-win,.remove-win:focus-visible{opacity:1}
+  .remove-win:hover{transform:scale(1.12);background:#be123c}
+  @media(hover:none){.remove-win{opacity:1}}
 .prize.cur{background:linear-gradient(90deg,#ff3d8133,#8b5cf633);border-color:var(--pink);animation:pulse 1.4s infinite}
 .prize.cur .no{background:var(--pink);color:#fff}
 .tier-v100 .pl b,.tier-v200 .pl b,.tier-v500 .pl b{color:#fde68a}
@@ -101,7 +106,18 @@ main{flex:1;min-height:0;display:grid;grid-template-columns:350px minmax(0,1fr);
 .mcard .pz{display:inline-block;font-size:20px;font-weight:800;padding:8px 20px;border-radius:999px;background:linear-gradient(135deg,var(--yel),#fb923c);color:#2b1400}
 .mcard .sb{margin-top:12px;font-size:19px;font-weight:700;color:#fff;min-height:24px}
 .mcard .btn{margin-top:20px;font-size:17px;padding:12px 36px;background:linear-gradient(135deg,var(--vio),var(--pink))}
-#confetti{position:fixed;inset:0;pointer-events:none;z-index:60}
+  .mcard .actions{display:flex;gap:12px;justify-content:center;flex-wrap:wrap}
+  .mcard .btn.cancel{background:linear-gradient(135deg,#be123c,#f43f5e)}
+  #confirmCancel{position:fixed;inset:0;z-index:90;background:rgba(5,2,20,.84);display:none;place-items:center;backdrop-filter:blur(5px);padding:18px}
+  #confirmCancel.show{display:grid}
+  .confirm-card{width:min(440px,100%);padding:28px;border-radius:22px;background:linear-gradient(160deg,#31205e,#141036);border:1px solid #fb7185;text-align:center;box-shadow:0 20px 80px #0009}
+  .confirm-card h2{margin:0 0 12px;font-size:23px}
+  .confirm-card p{line-height:1.6;color:#e9e3ff}
+  .confirm-card strong{color:var(--yel);overflow-wrap:anywhere}
+  .confirm-actions{display:flex;gap:12px;justify-content:center;margin-top:22px;flex-wrap:wrap}
+  .confirm-actions button{border:0;border-radius:999px;padding:11px 22px;color:white;font:800 14px inherit;cursor:pointer;background:#475569}
+  .confirm-actions #confirmYes{background:#e11d48}
+  #confetti{position:fixed;inset:0;pointer-events:none;z-index:60}
 #toast{position:fixed;left:50%;bottom:34px;transform:translateX(-50%);background:#111827ee;border:1px solid var(--line);padding:10px 18px;border-radius:12px;font-size:14px;opacity:0;pointer-events:none;transition:.3s;z-index:70}
 #toast.show{opacity:1}
 ::-webkit-scrollbar{width:8px}::-webkit-scrollbar-thumb{background:#ffffff33;border-radius:8px}
@@ -152,9 +168,15 @@ main{flex:1;min-height:0;display:grid;grid-template-columns:350px minmax(0,1fr);
  <div class="nm" id="mName"></div>
  <div class="pz" id="mPrize"></div>
  <div class="sb" id="mSub"></div>
- <button class="btn" id="mOk" type="button">Tiếp tục</button>
+ <div class="actions"><button class="btn cancel" id="mCancel" type="button">Hủy kết quả</button><button class="btn" id="mOk" type="button">Tiếp tục</button></div>
 </div></div>
-<canvas id="confetti"></canvas>
+  <div id="confirmCancel" role="dialog" aria-modal="true" aria-labelledby="confirmTitle"><div class="confirm-card">
+   <h2 id="confirmTitle">⚠️ Xác nhận hủy kết quả</h2>
+   <p>Bạn muốn hủy kết quả của <strong id="confirmName"></strong>?</p>
+   <p>Giải thưởng sẽ được mở lại để quay. Người này sẽ <strong>bị loại khỏi danh sách quay</strong> và không thể trúng giải ở các vòng tiếp theo.</p>
+   <div class="confirm-actions"><button id="confirmNo" type="button">Giữ kết quả</button><button id="confirmYes" type="button">Xác nhận hủy</button></div>
+  </div></div>
+  <canvas id="confetti"></canvas>
 <div id="toast"></div>
 
 <script>
@@ -217,6 +239,8 @@ if(!S||!Array.isArray(S.winners)||S.winners.length!==3||S.winners.some((w,i)=>!A
 // Keep historical results at their original prize indexes; empty slots remain selectable.
 S.winners=S.winners.map((w,i)=>Array.from({length:SLOTS[i].length},(_,j)=>w[j]||null));
 if(!(S.round>=0&&S.round<3))S.round=0;
+  if(!Array.isArray(S.excluded))S.excluded=[];
+  S.excluded=[...new Set(S.excluded.filter(n=>NAMES.includes(n)))];
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
 const prizeCount=r=>S.winners[r].filter(Boolean).length;
 const remainingPrizeIndexes=r=>SLOTS[r].map((_,i)=>i).filter(i=>!S.winners[r][i]);
@@ -238,7 +262,7 @@ function movePrizeHighlight(){
  }
  highlightPrize();
 }
-function avail(){const won=new Set();S.winners.forEach(w=>w.forEach(n=>{if(n)won.add(n)}));return NAMES.filter(n=>!won.has(n))}
+function avail(){const won=new Set();S.winners.forEach(w=>w.forEach(n=>{if(n)won.add(n)}));return NAMES.filter(n=>!won.has(n)&&!S.excluded.includes(n))}
 
 /* ====== AUDIO ====== */
 let AC=null;
@@ -474,7 +498,7 @@ function commitWinner(name){
  const r=S.round,slot=curSlot();
  if(!slot||selectedPrizeIndex<0||S.winners[r][selectedPrizeIndex])return;
  S.winners[r][selectedPrizeIndex]=name;
- pending={name:name,slot:slot,round:r};
+ pending={name:name,slot:slot,round:r,index:selectedPrizeIndex};
  save();render(true);
 }
 function openModal(){
@@ -492,7 +516,32 @@ function closeModal(){
  if(mode==='reveal'){mode='idle'}
  pending=null;selectedPrizeIndex=-1;prizeIndex=-1;render(true);
 }
-function startSpin(){
+  let cancelTarget=null;
+  function askCancel(r,i){
+   if(mode!=='idle'&&mode!=='reveal')return;
+   const name=S.winners[r]?.[i];if(!name)return;
+   cancelTarget={round:r,index:i,name};
+   $('#confirmName').textContent=name;
+   $('#confirmCancel').classList.add('show');
+   $('#confirmNo').focus();
+  }
+  function dismissCancel(){
+   $('#confirmCancel').classList.remove('show');cancelTarget=null;
+   if($('#modal').classList.contains('show'))$('#mCancel').focus();
+  }
+  function confirmCancel(){
+   if(!cancelTarget)return;
+   const {round,index,name}=cancelTarget;
+   if(S.winners[round]?.[index]!==name){dismissCancel();return;}
+   S.winners[round][index]=null;
+   if(!S.excluded.includes(name))S.excluded.push(name);
+   save();
+   dismissCancel();
+   if($('#modal').classList.contains('show'))closeModal();
+   else{prizeIndex=-1;selectedPrizeIndex=-1;dropChip=null;landed=null;render();}
+   toast('Đã hủy kết quả và loại '+name+' khỏi danh sách quay');
+  }
+  function startSpin(){
  if(mode!=='idle')return;
  if(!curSlot()||!chips.length){toast(curSlot()?'Không còn ai trong danh sách':'Vòng này đã quay xong');return}
  ac();dropChip=null;landed=null;drop=null;
@@ -518,7 +567,7 @@ function render(keepChips){
  $('#prog').textContent=cur+'/'+SLOTS[S.round].length;
  $('#prizes').innerHTML=SLOTS[S.round].map((s,i)=>{
   const w=S.winners[S.round][i],st=w?'done':(i===prizeIndex?'cur':'');
-  return `<div class="prize ${st} tier-${s.tier}"><div class="no">${w?'✓':i+1}</div><div class="pl"><b>${ICON[s.tier]||''} ${esc(s.label)}</b>${s.sub?`<i title="${esc(s.sub)}">${esc(s.sub)}</i>`:''}</div><div class="w">${w?esc(w):''}</div></div>`;
+  return `<div class="prize ${st} tier-${s.tier}"><div class="no">${w?'✓':i+1}</div><div class="pl"><b>${ICON[s.tier]||''} ${esc(s.label)}</b>${s.sub?`<i title="${esc(s.sub)}">${esc(s.sub)}</i>`:''}</div><div class="w">${w?esc(w):''}</div>${w?`<button class="remove-win" type="button" data-remove="${i}" title="Hủy kết quả của ${esc(w)}" aria-label="Hủy kết quả của ${esc(w)}">×</button>`:''}</div>`;
  }).join('');
  if(prizeIndex>=0)highlightPrize();
  const s=curSlot();
@@ -547,6 +596,13 @@ $('#reset').addEventListener('click',()=>{
  S={winners:SLOTS.map(a=>Array(a.length).fill(null)),round:0};dropChip=null;landed=null;prizeIndex=-1;selectedPrizeIndex=-1;save();render();
 });
 $('#mOk').addEventListener('click',closeModal);
+  $('#mCancel').addEventListener('click',()=>{if(pending)askCancel(pending.round,pending.index)});
+  $('#prizes').addEventListener('click',e=>{
+   const btn=e.target.closest('[data-remove]');
+   if(btn&&!busy())askCancel(S.round,Number(btn.dataset.remove));
+  });
+  $('#confirmNo').addEventListener('click',dismissCancel);
+  $('#confirmYes').addEventListener('click',confirmCancel);
 document.addEventListener('keydown',e=>{
  if($('#modal').classList.contains('show')){if(e.key==='Enter'||e.key===' '||e.key==='Escape'){e.preventDefault();closeModal()}return}
  if(e.code==='Space'||e.key==='Enter'){e.preventDefault();toggle()}
